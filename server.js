@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {Server} from 'socket.io';
 import {randomBytes,randomInt} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {options,bonusYahtzee,totals,CATS} from './game.js';
+import {options,bonusYahtzee,totals,CATS,botHold,botPick} from './game.js';
 
 const app=express(),http=createServer(app),io=new Server(http,{maxHttpBufferSize:2000});
 const rooms=new Map(),GRACE=+process.env.GRACE_MS||120000;
@@ -15,8 +15,25 @@ const fresh=()=>({card:{},extra:0});
 const turnReset=r=>{r.dice=[1,1,1,1,1];r.held=[false,false,false,false,false];r.rolls=0;r.v++;};
 const view=r=>({code:r.code,phase:r.phase,host:r.host,turn:r.turn,dice:r.dice,held:r.held,rolls:r.rolls,v:r.v,
   options:r.phase==='game'&&r.rolls?options(r.dice,r.players.find(p=>p.id===r.turn).card):{},
-  players:r.players.map(({token,socket,timer,...p})=>({...p,online:!!socket,...totals(p.card,p.extra)}))});
-const send=r=>io.to(r.code).emit('state',view(r));
+  players:r.players.map(({token,socket,timer,...p})=>({...p,online:!!socket||!!p.bot,...totals(p.card,p.extra)}))});
+const send=r=>{io.to(r.code).emit('state',view(r));plan(r);};
+function score(r,p,cat,points){
+  if(bonusYahtzee(r.dice,p.card)) p.extra+=100;
+  p.card[cat]=points;next(r);
+}
+function plan(r){
+  const p=r.players.find(x=>x.id===r.turn);
+  if(r.phase!=='game'||!p?.bot||r.botTimer) return;
+  r.botTimer=setTimeout(()=>{
+    r.botTimer=null;
+    if(rooms.get(r.code)!==r||r.turn!==p.id||r.phase!=='game') return;
+    if(r.rolls) r.held=botHold(r.dice,p.card);
+    if(r.rolls<3&&!(r.rolls&&r.held.every(Boolean))){
+      r.dice=r.dice.map((x,k)=>r.held[k]?x:randomInt(1,7));r.rolls++;r.v++;
+    } else score(r,p,...botPick(r.dice,p.card));
+    send(r);
+  },+process.env.BOT_MS||1100);
+}
 const done=p=>p.left||CATS.every(c=>c in p.card);
 function next(r){
   const i=r.players.findIndex(p=>p.id===r.turn);
@@ -81,7 +98,20 @@ io.on('connection',socket=>{
     }
     if(type==='leave'){socket.leave(r.code);room=null;return remove(r,p);}
     if(v!==r.v) return fail('Net te laat, probeer opnieuw.');
-    if(type==='start'){
+    if(type==='bot'||type==='unbot'){
+      if(p.id!==r.host||r.phase!=='lobby') return fail('Alleen de host kan bots beheren.');
+      if(type==='unbot'){
+        const k=r.players.findLastIndex(x=>x.bot);
+        if(k>=0) r.players.splice(k,1);
+      } else {
+        if(r.players.length>=8) return fail('Deze kamer is vol.');
+        const used=r.players.map(x=>x.avatar);
+        let avatar=8;while(used.includes(avatar)) avatar=(avatar+1)%16;
+        let n=1;while(r.players.some(x=>x.name==='Bot '+n)) n++;
+        r.players.push({id:randomBytes(6).toString('hex'),name:'Bot '+n,avatar,bot:true,...fresh()});
+      }
+      r.v++;
+    } else if(type==='start'){
       if(p.id!==r.host||r.phase==='game') return fail('Alleen de host kan starten.');
       r.players=r.players.filter(x=>!x.left);
       if(r.players.length<2) return fail('Je hebt minimaal 2 spelers nodig.');
@@ -96,8 +126,7 @@ io.on('connection',socket=>{
       } else if(type==='score'&&r.rolls){
         const o=options(r.dice,p.card);
         if(!Object.hasOwn(o,cat)) return fail('Dit vak mag je nu niet kiezen.');
-        if(bonusYahtzee(r.dice,p.card)) p.extra+=100;
-        p.card[cat]=o[cat];next(r);
+        score(r,p,cat,o[cat]);
       } else return fail('Dat kan nu niet.');
     }
     send(r);
