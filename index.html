@@ -34,7 +34,11 @@ td button{padding:3px 14px;background:var(--hot);color:#2b1a00}.scroll{overflow-
 .play tr.sum td{background:#000a!important;color:var(--mute)}.play tr.sum td.cur{color:var(--ink)}
 .play tr.tot td{background:var(--ink)!important;color:var(--bg);font-weight:900}
 .play td button.zero{background:none;color:var(--mute);box-shadow:inset 0 0 0 1px #ffffff40}
-</style></head><body><div class="bg" aria-hidden="true"><b style="--c:#ffb84d22;top:-20vmax;left:-20vmax"></b><b style="--c:#5fd0c026;bottom:-25vmax;right:-20vmax;animation-delay:-14s"></b><span style="--x:5%;--s:44px;--o:0.1;--t:38s;--d:-4s">⚄</span><span style="--x:18%;--s:26px;--o:0.07;--t:55s;--d:-30s">⚁</span><span style="--x:34%;--s:70px;--o:0.06;--t:46s;--d:-18s">⚅</span><span style="--x:52%;--s:30px;--o:0.08;--t:60s;--d:-45s">⚂</span><span style="--x:68%;--s:52px;--o:0.09;--t:42s;--d:-9s">⚀</span><span style="--x:82%;--s:24px;--o:0.07;--t:58s;--d:-22s">⚃</span><span style="--x:92%;--s:60px;--o:0.06;--t:50s;--d:-37s">⚄</span></div><main id="app"></main><div id="msg" role="status"></div>
+.die:disabled{opacity:1;cursor:default}
+#pop{position:fixed;inset:0;z-index:5;background:#08131fcc;display:grid;place-items:center;padding:16px}#pop:empty{display:none}
+#pop>div{background:var(--card);border-radius:20px;padding:16px;width:100%;max-width:360px;max-height:100%;overflow:auto;text-align:center}
+#pop h2{margin:4px 0}#pop ol{text-align:left;margin:8px 0;padding-left:2em}#pop .win{font-size:3.5rem}
+</style></head><body><div class="bg" aria-hidden="true"><b style="--c:#ffb84d22;top:-20vmax;left:-20vmax"></b><b style="--c:#5fd0c026;bottom:-25vmax;right:-20vmax;animation-delay:-14s"></b><span style="--x:5%;--s:44px;--o:0.1;--t:38s;--d:-4s">⚄</span><span style="--x:18%;--s:26px;--o:0.07;--t:55s;--d:-30s">⚁</span><span style="--x:34%;--s:70px;--o:0.06;--t:46s;--d:-18s">⚅</span><span style="--x:52%;--s:30px;--o:0.08;--t:60s;--d:-45s">⚂</span><span style="--x:68%;--s:52px;--o:0.09;--t:42s;--d:-9s">⚀</span><span style="--x:82%;--s:24px;--o:0.07;--t:58s;--d:-22s">⚃</span><span style="--x:92%;--s:60px;--o:0.06;--t:50s;--d:-37s">⚄</span></div><main id="app"></main><div id="pop" role="dialog"></div><div id="msg" role="status"></div>
 <script src="/socket.io/socket.io.js"></script><script>
 const A=['🦊','🐼','🐸','🦁','🐙','🦄','🐧','🐲','🤖','👻','🧙','👽','🐝','🦉','🐳','🧁'];
 const L={1:'Enen',2:'Tweeën',3:'Drieën',4:'Vieren',5:'Vijven',6:'Zessen',k3:'Three of a kind',k4:'Four of a kind',fh:'Full house',ss:'Kleine straat',ls:'Grote straat',yz:'Yahtzee',ch:'Chance'};
@@ -48,12 +52,24 @@ addEventListener('pointerdown',()=>{audio??=new AudioContext()},{once:true});
 let tm;function toast(t){$('#msg').textContent=t;clearTimeout(tm);tm=setTimeout(()=>$('#msg').textContent='',2500)}
 function join(c){io_.emit('join',{code:c,name:name_,avatar,token:get('t:'+c)},r=>{if(r.error){toast(r.error);return home()}me=r.id;code=r.code;set('t:'+code,r.token);history.replaceState(0,'','/room/'+code)})}
 const act=(type,x={})=>io_.emit('act',{type,v:S.v,...x},r=>r?.error&&toast(r.error));
-function home(){S=null;document.body.className='';$('#app').innerHTML=`<h1>🎲 Dobbelhuis</h1><p>Yahtzee met je vrienden. Drie worpen per beurt, klik stenen om ze vast te houden.</p><input id="n" maxlength="16" placeholder="Je naam" value="${esc(name_)}"><div class="av">${A.map((a,i)=>`<button data-av="${i}" class="${i==avatar?'sel':''}">${a}</button>`).join('')}</div>${code?`<button class="go" data-do="join">Meedoen met kamer ${esc(code)}</button>`:''}<button class="go" data-do="new">Privékamer maken</button><input id="c" maxlength="6" placeholder="Roomcode"><button data-do="code">Meedoen met code</button>`}
+function home(){S=null;document.body.className='';$('#app').innerHTML=`<h1>🎲 Dobbelhuis</h1><p>Yahtzee met je vrienden. Drie worpen per beurt, klik stenen om ze vast te houden.</p><input id="n" maxlength="16" placeholder="Je naam" value="${esc(name_)}"><div class="av">${A.map((a,i)=>`<button data-av="${i}" class="${i==avatar?'sel':''}">${a}</button>`).join('')}</div>${code?`<button class="go" data-do="join">Meedoen met kamer ${esc(code)}</button>`:''}<button class="go" data-do="new">Privékamer maken</button><input id="c" maxlength="6" placeholder="Roomcode"><button data-do="code">Meedoen met code</button> <button data-do="hs">🏆 Highscores</button>`}
+const scores=()=>{try{return JSON.parse(get('hs'))||[]}catch{return []}};
+const list=()=>scores().length?`<ol>${scores().map(x=>`<li>${esc(x.n)}: <b>${x.s}</b></li>`).join('')}</ol>`:'<p>Nog geen highscores.</p>';
+const pop=h=>$('#pop').innerHTML=h&&`<div>${h}<button class="go" data-do="close">Sluiten</button></div>`;
+let shown='';
+function finish(){
+  const key=S.code+'-'+S.v;if(shown===key)return;shown=key;
+  const p=S.players.filter(x=>!x.left),best=Math.max(...p.map(x=>x.total)),win=p.filter(x=>x.total===best),top=scores()[0]?.s??0;
+  const all=scores(),add=p.filter(x=>!x.bot).map(x=>({n:x.name,s:x.total,k:key+x.id})).filter(x=>!all.some(y=>y.k===x.k));
+  set('hs',JSON.stringify([...all,...add].sort((a,b)=>b.s-a.s).slice(0,10)));
+  const record=add.filter(x=>x.s>top).sort((a,b)=>b.s-a.s)[0];
+  pop(`<div class="win">${win.map(x=>A[x.avatar]).join('')}</div><h2>🎉 ${win.map(x=>esc(x.name)).join(' & ')} wint!</h2><p>${best} punten</p>${record?`<p><b>🏆 Nieuwe highscore: ${esc(record.n)} met ${record.s}!</b></p>`:''}<h3>Highscores</h3>${list()}${S.host===me?'<button class="go" data-do="start">Opnieuw spelen</button>':'<p>De host kan opnieuw starten.</p>'}`);
+}
 function render(){
   document.body.className=S.phase==='lobby'?'':'play';
   const p=S.players,cur=p.find(x=>x.id===S.turn),mine=S.phase==='game'&&S.turn===me,roll=S.rolls!==last&&S.rolls>0;last=S.rolls;
   const who=x=>`${A[x.avatar]} ${esc(x.name)}${x.id===S.host?' 👑':''}${x.left?' (weg)':x.online?'':' (offline)'}`;
-  let h=`<div class="row"><button data-do="copy">🔗 ${S.code}</button><button data-do="snd">${sound?'🔊':'🔇'}</button><button data-do="leave">Verlaten</button></div>`;
+  let h=`<div class="row"><button data-do="copy">🔗 ${S.code}</button><button data-do="snd">${sound?'🔊':'🔇'}</button><button data-do="leave">Verlaten</button><button data-do="hs" aria-label="Highscores">🏆</button>${S.host===me&&S.phase!=='lobby'?'<button data-do="restart" aria-label="Opnieuw beginnen">🔁</button>':''}</div>`;
   if(S.phase==='lobby') h+=`<div class="row">${p.map(x=>`<span class="pl">${who(x)}</span>`).join('')}</div><p class="row">${p.length} van 8 spelers</p>`+(S.host===me?`<div class="row"><button data-do="bot" ${p.length<8?'':'disabled'}>🤖 Bot toevoegen</button>${p.some(x=>x.bot)?'<button data-do="unbot">Bot verwijderen</button>':''}</div>`:'')+(S.host===me?`<button class="go" data-do="start" ${p.length<2?'disabled':''}>${p.length<2?'Wacht op nog een speler':'Spel starten'}</button>`:'<p class="row">Wachten op de host…</p>');
   else{
     if(S.phase==='end'){const best=Math.max(...p.filter(x=>!x.left).map(x=>x.total));h+=`<h1>🎉 ${p.filter(x=>!x.left&&x.total===best).map(who).join(' & ')} wint!</h1>`+(S.host===me?'<button class="go" data-do="start">Opnieuw spelen</button>':'')}
@@ -63,6 +79,7 @@ function render(){
     h+=`<div class="scroll"><table><tr><th></th>${p.map(x=>`<th class="${hi(x)}">${A[x.avatar]}<small>${esc(x.name)}</small></th>`).join('')}</tr>${Object.keys(L).map(c=>(c==='k3'?line('Subtotaal /63',x=>x.up,'sum')+line('Bonus +35',x=>x.bonus,'sum'):'')+line(L[c],x=>x.card[c]??(mine&&x.id===me&&c in S.options?`<button class="${S.options[c]?'':'zero'}" data-cat="${c}">${S.options[c]}</button>`:''))).join('')}${line('Yahtzee-bonus',x=>x.extra,'sum')}${line('<b>Totaal</b>',x=>x.total,'tot')}${S.phase==='end'?line('Verschil',x=>x.total-Math.max(...p.map(y=>y.total))):''}</table></div>`;
     if(roll){beep(220,5);if(new Set(S.dice).size===1){beep(600,8);toast('Yahtzee! 🎉')}}
   }
+  if(S.phase==='end')finish();else if(shown){shown='';pop('')}
   $('#app').innerHTML=h+`<div class="row">${Q.map((q,i)=>`<button data-q="${i}" aria-label="${q}">${S.phase==='lobby'?q:['👏','😬','🎲','🍀','🎉'][i]}</button>`).join('')}</div>`;
 }
 addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;beep(440);
@@ -74,6 +91,9 @@ addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;con
   if(d.do==='copy')return navigator.clipboard?.writeText(location.href).then(()=>toast('Link gekopieerd'));
   if(d.do==='snd'){sound=!sound;set('sound',+sound);return render()}
   if(d.do==='leave'){if(confirm('Kamer verlaten?')){act('leave');location.href='/'}return}
+  if(d.do==='close')return pop('');
+  if(d.do==='hs')return pop(`<h2>🏆 Highscores</h2>${list()}`);
+  if(d.do==='restart'){if(confirm('Spel opnieuw beginnen? Alle scores van dit potje verdwijnen.'))act('start');return}
   if(d.do)act(d.do)});
 io_.on('state',s=>{S=s;render()});io_.on('react',r=>toast(r.name+': '+Q[r.msg]));
 io_.on('connect',()=>{if(code&&get('t:'+code))join(code);else if(!S)home()});

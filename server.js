@@ -112,7 +112,8 @@ io.on('connection',socket=>{
       }
       r.v++;
     } else if(type==='start'){
-      if(p.id!==r.host||r.phase==='game') return fail('Alleen de host kan starten.');
+      if(p.id!==r.host) return fail('Alleen de host kan starten.');
+      clearTimeout(r.botTimer);r.botTimer=null;
       r.players=r.players.filter(x=>!x.left);
       if(r.players.length<2) return fail('Je hebt minimaal 2 spelers nodig.');
       r.players.forEach(x=>Object.assign(x,fresh()));
