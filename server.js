@@ -32,7 +32,7 @@ function plan(r){
       r.dice=r.dice.map((x,k)=>r.held[k]?x:randomInt(1,7));r.rolls++;r.v++;
     } else score(r,p,...botPick(r.dice,p.card));
     send(r);
-  },+process.env.BOT_MS||1100);
+  },+process.env.BOT_MS||2300);
 }
 const done=p=>p.left||CATS.every(c=>c in p.card);
 function next(r){
